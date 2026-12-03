@@ -1,17 +1,24 @@
 using AutoHibernateManager.Models;
 using AutoHibernateManager.Monitoring;
+using AutoHibernateManager.Hibernate;
 
 namespace AutoHibernateManager;
 
 internal sealed class MainForm : Form
 {
     private readonly Label _status;
-    private readonly ActivityMonitor _monitor = new([]);
+    private readonly ActivityMonitor _monitor;
+    private readonly HibernationCoordinator _coordinator;
+    private readonly MonitoringOptions _options;
     private readonly CancellationTokenSource _cancellation = new();
+    private readonly NotifyIcon _trayIcon;
     private string? _lastStatusText;
 
-    public MainForm()
+    public MainForm(MonitoringOptions options)
     {
+        _options = options;
+        _monitor = new ActivityMonitor(options);
+        _coordinator = new HibernationCoordinator(_monitor, options, new WindowsHibernateTransition());
         Text = "AutoHibernate Manager";
         MinimumSize = new Size(440, 200);
         StartPosition = FormStartPosition.CenterScreen;
@@ -25,6 +32,17 @@ internal sealed class MainForm : Form
             Text = "Мониторинг ещё не настроен. Гибернация заблокирована."
         };
         Controls.Add(_status);
+        var trayMenu = new ContextMenuStrip();
+        trayMenu.Items.Add("Открыть", null, (_, _) => ShowWindow());
+        trayMenu.Items.Add("Выход", null, (_, _) => Close());
+        _trayIcon = new NotifyIcon
+        {
+            Icon = SystemIcons.Application,
+            Text = "AutoHibernate Manager",
+            ContextMenuStrip = trayMenu,
+            Visible = true
+        };
+        _trayIcon.DoubleClick += (_, _) => ShowWindow();
         Shown += StartMonitoring;
         FormClosed += StopMonitoring;
     }
@@ -32,6 +50,7 @@ internal sealed class MainForm : Form
     private async void StartMonitoring(object? sender, EventArgs e)
     {
         _monitor.SnapshotChanged += UpdateStatus;
+        _coordinator.StatusChanged += UpdateCoordinatorStatus;
         try
         {
             await _monitor.StartAsync(_cancellation.Token);
@@ -49,7 +68,8 @@ internal sealed class MainForm : Form
         BeginInvoke(() =>
         {
             var decision = HibernationDecision.Evaluate(snapshot,
-                TimeSpan.FromMinutes(30), 20, 10, 1_000_000);
+                TimeSpan.FromMinutes(_options.IdleMinutes), _options.CpuPercentThreshold,
+                _options.DiskActivePercentThreshold, _options.DiskBytesPerSecondThreshold);
             var text = decision.IsAllowed
                 ? "Мониторинг активен."
                 : $"Гибернация заблокирована: {string.Join(" ", decision.Reasons.Select(reason => reason.Message))}";
@@ -64,6 +84,23 @@ internal sealed class MainForm : Form
     {
         _cancellation.Cancel();
         _cancellation.Dispose();
+        _coordinator.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _monitor.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        _trayIcon.Visible = false;
+        _trayIcon.Dispose();
+    }
+
+    private void ShowWindow()
+    {
+        Show();
+        WindowState = FormWindowState.Normal;
+        Activate();
+    }
+
+    private void UpdateCoordinatorStatus(object? sender, string message)
+    {
+        if (IsDisposed || !IsHandleCreated)
+            return;
+        BeginInvoke(() => _status.Text = message);
     }
 }

@@ -1,3 +1,6 @@
+using AutoHibernateManager.Models;
+using AutoHibernateManager.Settings;
+
 namespace AutoHibernateManager;
 
 internal static class Program
@@ -6,6 +9,7 @@ internal static class Program
     private static void Main()
     {
         ApplicationConfiguration.Initialize();
-        Application.Run(new MainForm());
+        var options = new SettingsStore().LoadAsync().GetAwaiter().GetResult();
+        Application.Run(new MainForm(options));
     }
 }

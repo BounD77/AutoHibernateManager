@@ -11,14 +11,19 @@ public sealed class ActivityMonitor : IActivityMonitor
     private readonly ProcessExclusionProvider _processProvider = new();
     private readonly MediaSessionMonitor _mediaMonitor = new();
     private readonly IReadOnlySet<string> _excludedProcessNames;
-    private readonly SustainedThreshold _cpuThreshold = new(3);
-    private readonly SustainedThreshold _diskThreshold = new(3);
+    private readonly MonitoringOptions _options;
+    private readonly SustainedThreshold _cpuThreshold;
+    private readonly SustainedThreshold _diskThreshold;
     private MonitoringSnapshot? _currentSnapshot;
     private int _started;
 
-    public ActivityMonitor(IEnumerable<string> excludedProcessNames)
+    public ActivityMonitor(MonitoringOptions options)
     {
-        _excludedProcessNames = excludedProcessNames
+        options.Validate();
+        _options = options;
+        _cpuThreshold = new SustainedThreshold(options.SustainedSamples);
+        _diskThreshold = new SustainedThreshold(options.SustainedSamples);
+        _excludedProcessNames = options.ExcludedProcessNames
             .Select(name => Path.GetFileNameWithoutExtension(name.Trim()))
             .Where(name => name.Length > 0)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -87,9 +92,9 @@ public sealed class ActivityMonitor : IActivityMonitor
                     }
                 }
 
-                _cpuThreshold.AddSample(metrics["cpu"] >= 20);
-                _diskThreshold.AddSample(metrics["disk-active"] >= 10 ||
-                    metrics["disk-read"] + metrics["disk-write"] >= 1_000_000);
+                _cpuThreshold.AddSample(metrics["cpu"] >= _options.CpuPercentThreshold);
+                _diskThreshold.AddSample(metrics["disk-active"] >= _options.DiskActivePercentThreshold ||
+                    metrics["disk-read"] + metrics["disk-write"] >= _options.DiskBytesPerSecondThreshold);
 
                 Publish(new MonitoringSnapshot(
                     now,
