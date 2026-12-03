@@ -1,5 +1,6 @@
 using AutoHibernateManager.Models;
 using AutoHibernateManager.Settings;
+using AutoHibernateManager.Tray;
 
 namespace AutoHibernateManager;
 
@@ -11,6 +12,7 @@ internal static class Program
         ApplicationConfiguration.Initialize();
         var options = new SettingsStore().LoadAsync().GetAwaiter().GetResult();
         var monitorOnly = args.Contains("--monitor-only", StringComparer.OrdinalIgnoreCase);
-        Application.Run(new MainForm(options, monitorOnly));
+        var showSettings = args.Contains("--show-settings", StringComparer.OrdinalIgnoreCase);
+        Application.Run(new TrayApplicationContext(options, monitorOnly, showSettings));
     }
 }
