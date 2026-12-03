@@ -26,6 +26,8 @@ public sealed class PdhCounterSet : IDisposable
         foreach (var (name, counter) in _counters)
         {
             Check(PdhGetFormattedCounterValue(counter, PdhFmtDouble, out _, out var value));
+            if (value.CStatus > 1)
+                throw new InvalidOperationException($"PDH counter '{name}' has no valid sample (0x{value.CStatus:X8}).");
             values.Add(name, value.DoubleValue);
         }
         return values;

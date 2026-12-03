@@ -8,8 +8,11 @@ public sealed class MediaSessionMonitor : IDisposable
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
     private readonly Dictionary<GlobalSystemMediaTransportControlsSession, TypedEventHandler<GlobalSystemMediaTransportControlsSession, PlaybackInfoChangedEventArgs>> _handlers = [];
 
-    public bool IsPlaying { get; private set; }
-    public string? Error { get; private set; }
+    private volatile bool _isPlaying;
+    private volatile string? _error;
+
+    public bool IsPlaying => _isPlaying;
+    public string? Error => _error;
     public bool IsAvailable => Error is null;
 
     public async Task StartAsync(CancellationToken cancellationToken)
@@ -45,12 +48,12 @@ public sealed class MediaSessionMonitor : IDisposable
         try
         {
             RefreshSessions();
-            Error = null;
+            _error = null;
         }
         catch (Exception exception)
         {
-            IsPlaying = false;
-            Error = exception.Message;
+            _isPlaying = false;
+            _error = exception.Message;
         }
     }
 
@@ -80,7 +83,7 @@ public sealed class MediaSessionMonitor : IDisposable
 
     private void RefreshPlaybackState()
     {
-        IsPlaying = _handlers.Keys.Any(session =>
+        _isPlaying = _handlers.Keys.Any(session =>
             session.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing);
     }
 }

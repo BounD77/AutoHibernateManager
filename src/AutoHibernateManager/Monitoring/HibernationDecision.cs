@@ -12,6 +12,8 @@ public sealed record HibernationDecision(bool IsAllowed, IReadOnlyList<BlockingR
             reasons.Add(new("monitoring-unavailable", "Нет данных мониторинга."));
         else
         {
+            if (DateTimeOffset.UtcNow - snapshot.CapturedAt > TimeSpan.FromSeconds(5))
+                reasons.Add(new("monitoring-stale", "Данные мониторинга устарели."));
             reasons.AddRange(snapshot.MonitoringFailures);
             if (snapshot.UserIdle < idleRequired)
                 reasons.Add(new("user-active", "Пользователь недавно работал за компьютером."));

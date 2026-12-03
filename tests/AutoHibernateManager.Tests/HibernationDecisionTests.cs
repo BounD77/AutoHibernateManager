@@ -58,4 +58,16 @@ public sealed class HibernationDecisionTests
         Assert.False(decision.IsAllowed);
         Assert.Contains(decision.Reasons, reason => reason.Code == "user-active");
     }
+
+    [Fact]
+    public void StaleMonitoringSnapshotBlocksHibernation()
+    {
+        var snapshot = new MonitoringSnapshot(DateTimeOffset.UtcNow - TimeSpan.FromSeconds(10),
+            TimeSpan.FromHours(1), false, false, 0, false, 0, 0, 0, false, []);
+
+        var decision = HibernationDecision.Evaluate(snapshot, TimeSpan.FromMinutes(30), 20, 10, 1_000_000);
+
+        Assert.False(decision.IsAllowed);
+        Assert.Contains(decision.Reasons, reason => reason.Code == "monitoring-stale");
+    }
 }
