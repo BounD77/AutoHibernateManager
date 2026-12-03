@@ -6,10 +6,11 @@ namespace AutoHibernateManager;
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
         var options = new SettingsStore().LoadAsync().GetAwaiter().GetResult();
-        Application.Run(new MainForm(options));
+        var monitorOnly = args.Contains("--monitor-only", StringComparer.OrdinalIgnoreCase);
+        Application.Run(new MainForm(options, monitorOnly));
     }
 }
