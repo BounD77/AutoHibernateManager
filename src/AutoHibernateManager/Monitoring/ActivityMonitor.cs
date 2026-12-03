@@ -1,0 +1,128 @@
+using AutoHibernateManager.Models;
+
+namespace AutoHibernateManager.Monitoring;
+
+public sealed class ActivityMonitor : IActivityMonitor
+{
+    private static readonly TimeSpan SampleInterval = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan ProcessRefreshInterval = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan IdleRefreshInterval = TimeSpan.FromSeconds(30);
+    private readonly UserIdleProvider _idleProvider = new();
+    private readonly ProcessExclusionProvider _processProvider = new();
+    private readonly IReadOnlySet<string> _excludedProcessNames;
+    private readonly SustainedThreshold _cpuThreshold = new(3);
+    private readonly SustainedThreshold _diskThreshold = new(3);
+    private MonitoringSnapshot? _currentSnapshot;
+    private int _started;
+
+    public ActivityMonitor(IEnumerable<string> excludedProcessNames)
+    {
+        _excludedProcessNames = excludedProcessNames
+            .Select(name => Path.GetFileNameWithoutExtension(name.Trim()))
+            .Where(name => name.Length > 0)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    public event EventHandler<MonitoringSnapshot>? SnapshotChanged;
+    public event EventHandler<Exception>? MonitoringFailed;
+    public MonitoringSnapshot? CurrentSnapshot => Volatile.Read(ref _currentSnapshot);
+
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        if (Interlocked.Exchange(ref _started, 1) != 0)
+            throw new InvalidOperationException("The activity monitor can only be started once.");
+
+        return RunAsync(cancellationToken);
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    private async Task RunAsync(CancellationToken cancellationToken)
+    {
+        PdhCounterSet? counters = null;
+        TimeSpan? idle = null;
+        bool? excludedProcessRunning = null;
+        var lastIdleRead = DateTimeOffset.MinValue;
+        var lastProcessRead = DateTimeOffset.MinValue;
+
+        try
+        {
+            counters = new PdhCounterSet();
+            using var timer = new PeriodicTimer(SampleInterval);
+            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var now = DateTimeOffset.UtcNow;
+                var failures = new List<BlockingReason>
+                {
+                    new("media-session-unavailable", "Контроль воспроизведения мультимедиа пока недоступен.")
+                };
+                var metrics = counters.Collect();
+
+                if (now - lastIdleRead >= IdleRefreshInterval)
+                {
+                    try
+                    {
+                        idle = _idleProvider.GetIdleTime();
+                        lastIdleRead = now;
+                    }
+                    catch (Exception exception) when (exception is not OperationCanceledException)
+                    {
+                        failures.Add(new("idle-monitor-failed", "Не удалось проверить простой пользователя."));
+                        MonitoringFailed?.Invoke(this, exception);
+                    }
+                }
+
+                if (now - lastProcessRead >= ProcessRefreshInterval)
+                {
+                    try
+                    {
+                        excludedProcessRunning = _processProvider.IsExcludedProcessRunning(_excludedProcessNames);
+                        lastProcessRead = now;
+                    }
+                    catch (Exception exception) when (exception is not OperationCanceledException)
+                    {
+                        failures.Add(new("process-monitor-failed", "Не удалось проверить исключённые приложения."));
+                        MonitoringFailed?.Invoke(this, exception);
+                    }
+                }
+
+                _cpuThreshold.AddSample(metrics["cpu"] >= 20);
+                _diskThreshold.AddSample(metrics["disk-active"] >= 10 ||
+                    metrics["disk-read"] + metrics["disk-write"] >= 1_000_000);
+
+                Publish(new MonitoringSnapshot(
+                    now,
+                    idle ?? TimeSpan.Zero,
+                    false,
+                    excludedProcessRunning ?? true,
+                    metrics["cpu"],
+                    _cpuThreshold.IsExceeded,
+                    metrics["disk-active"],
+                    metrics["disk-read"],
+                    metrics["disk-write"],
+                    _diskThreshold.IsExceeded,
+                    failures));
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            MonitoringFailed?.Invoke(this, exception);
+            Publish(new MonitoringSnapshot(DateTimeOffset.UtcNow, TimeSpan.Zero, false, true,
+                0, false, 0, 0, 0, false,
+                [new("monitoring-failed", "Системный мониторинг завершился с ошибкой.")]));
+        }
+        finally
+        {
+            counters?.Dispose();
+        }
+    }
+
+    private void Publish(MonitoringSnapshot snapshot)
+    {
+        Volatile.Write(ref _currentSnapshot, snapshot);
+        SnapshotChanged?.Invoke(this, snapshot);
+    }
+}

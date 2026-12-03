@@ -1,8 +1,13 @@
+using AutoHibernateManager.Models;
+using AutoHibernateManager.Monitoring;
+
 namespace AutoHibernateManager;
 
 internal sealed class MainForm : Form
 {
     private readonly Label _status;
+    private readonly ActivityMonitor _monitor = new([]);
+    private readonly CancellationTokenSource _cancellation = new();
 
     public MainForm()
     {
@@ -19,5 +24,41 @@ internal sealed class MainForm : Form
             Text = "Мониторинг ещё не настроен. Гибернация заблокирована."
         };
         Controls.Add(_status);
+        Shown += StartMonitoring;
+        FormClosed += StopMonitoring;
+    }
+
+    private async void StartMonitoring(object? sender, EventArgs e)
+    {
+        _monitor.SnapshotChanged += UpdateStatus;
+        try
+        {
+            await _monitor.StartAsync(_cancellation.Token);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private void UpdateStatus(object? sender, MonitoringSnapshot snapshot)
+    {
+        if (IsDisposed || !IsHandleCreated)
+            return;
+
+        BeginInvoke(() =>
+        {
+            var decision = HibernationDecision.Evaluate(snapshot,
+                TimeSpan.FromMinutes(30), 20, 10, 1_000_000);
+            _status.Text = decision.IsAllowed
+                ? "Мониторинг активен."
+                : $"Гибернация заблокирована: {string.Join(" ", decision.Reasons.Select(reason => reason.Message))}";
+        });
+    }
+
+    private void StopMonitoring(object? sender, FormClosedEventArgs e)
+    {
+        _cancellation.Cancel();
+        _cancellation.Dispose();
+        _monitor.DisposeAsync().AsTask().GetAwaiter().GetResult();
     }
 }

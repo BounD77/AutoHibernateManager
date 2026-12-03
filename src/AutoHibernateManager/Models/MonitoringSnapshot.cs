@@ -6,7 +6,9 @@ public sealed record MonitoringSnapshot(
     bool MediaPlaying,
     bool ExcludedProcessRunning,
     double CpuPercent,
+    bool CpuLoadSustained,
     double DiskActivePercent,
     double DiskReadBytesPerSecond,
     double DiskWriteBytesPerSecond,
+    bool DiskLoadSustained,
     IReadOnlyList<BlockingReason> MonitoringFailures);

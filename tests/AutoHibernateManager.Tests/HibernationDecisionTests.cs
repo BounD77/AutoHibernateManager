@@ -18,7 +18,7 @@ public sealed class HibernationDecisionTests
     public void MonitoringFailureBlocksHibernation()
     {
         var snapshot = new MonitoringSnapshot(DateTimeOffset.UtcNow, TimeSpan.FromHours(1), false, false,
-            0, 0, 0, 0, [new("disk-counter-unavailable", "Счётчик диска недоступен.")]);
+            0, false, 0, 0, 0, false, [new("disk-counter-unavailable", "Счётчик диска недоступен.")]);
         var decision = HibernationDecision.Evaluate(snapshot, TimeSpan.FromMinutes(30), 20, 10, 1_000_000);
         Assert.False(decision.IsAllowed);
     }
@@ -34,5 +34,28 @@ public sealed class HibernationDecisionTests
         Assert.True(threshold.IsExceeded);
         threshold.AddSample(false);
         Assert.False(threshold.IsExceeded);
+    }
+
+    [Fact]
+    public void BriefCpuAndDiskSpikesDoNotBlockHibernation()
+    {
+        var snapshot = new MonitoringSnapshot(DateTimeOffset.UtcNow, TimeSpan.FromHours(1), false, false,
+            95, false, 100, 10_000_000, 10_000_000, false, []);
+
+        var decision = HibernationDecision.Evaluate(snapshot, TimeSpan.FromMinutes(30), 20, 10, 1_000_000);
+
+        Assert.True(decision.IsAllowed);
+    }
+
+    [Fact]
+    public void RecentUserInputBlocksHibernation()
+    {
+        var snapshot = new MonitoringSnapshot(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(2), false, false,
+            0, false, 0, 0, 0, false, []);
+
+        var decision = HibernationDecision.Evaluate(snapshot, TimeSpan.FromMinutes(30), 20, 10, 1_000_000);
+
+        Assert.False(decision.IsAllowed);
+        Assert.Contains(decision.Reasons, reason => reason.Code == "user-active");
     }
 }

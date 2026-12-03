@@ -19,10 +19,11 @@ public sealed record HibernationDecision(bool IsAllowed, IReadOnlyList<BlockingR
                 reasons.Add(new("media-playing", "Воспроизводится мультимедиа."));
             if (snapshot.ExcludedProcessRunning)
                 reasons.Add(new("excluded-process", "Работает исключённое приложение."));
-            if (snapshot.CpuPercent > maxCpuPercent)
+            if (snapshot.CpuLoadSustained && snapshot.CpuPercent > maxCpuPercent)
                 reasons.Add(new("cpu-load", "Высокая нагрузка на процессор."));
-            if (snapshot.DiskActivePercent > maxDiskActivePercent ||
-                snapshot.DiskReadBytesPerSecond + snapshot.DiskWriteBytesPerSecond > maxDiskBytesPerSecond)
+            if (snapshot.DiskLoadSustained &&
+                (snapshot.DiskActivePercent > maxDiskActivePercent ||
+                 snapshot.DiskReadBytesPerSecond + snapshot.DiskWriteBytesPerSecond > maxDiskBytesPerSecond))
                 reasons.Add(new("disk-load", "Высокая активность диска."));
         }
 
