@@ -8,6 +8,7 @@ internal sealed class MainForm : Form
     private readonly Label _status;
     private readonly ActivityMonitor _monitor = new([]);
     private readonly CancellationTokenSource _cancellation = new();
+    private string? _lastStatusText;
 
     public MainForm()
     {
@@ -49,9 +50,13 @@ internal sealed class MainForm : Form
         {
             var decision = HibernationDecision.Evaluate(snapshot,
                 TimeSpan.FromMinutes(30), 20, 10, 1_000_000);
-            _status.Text = decision.IsAllowed
+            var text = decision.IsAllowed
                 ? "Мониторинг активен."
                 : $"Гибернация заблокирована: {string.Join(" ", decision.Reasons.Select(reason => reason.Message))}";
+            if (text == _lastStatusText)
+                return;
+            _lastStatusText = text;
+            _status.Text = text;
         });
     }
 

@@ -29,4 +29,4 @@ These commands build and test decision logic only. The application must never be
 
 ## Status
 
-This repository currently contains the application shell and decision model. Native monitoring providers and the transition adapter are not implemented yet.
+The current implementation monitors user idle, excluded processes, Windows media sessions, CPU load, and disk active time plus read/write throughput. It exposes the eligibility decision in the WinForms shell and fails closed when a required provider is unavailable. Settings, tray controls, and a hibernation transition adapter are still pending; no power transition is invoked by the current application.

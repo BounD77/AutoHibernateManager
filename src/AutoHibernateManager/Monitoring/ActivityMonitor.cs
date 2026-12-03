@@ -9,6 +9,7 @@ public sealed class ActivityMonitor : IActivityMonitor
     private static readonly TimeSpan IdleRefreshInterval = TimeSpan.FromSeconds(30);
     private readonly UserIdleProvider _idleProvider = new();
     private readonly ProcessExclusionProvider _processProvider = new();
+    private readonly MediaSessionMonitor _mediaMonitor = new();
     private readonly IReadOnlySet<string> _excludedProcessNames;
     private readonly SustainedThreshold _cpuThreshold = new(3);
     private readonly SustainedThreshold _diskThreshold = new(3);
@@ -47,15 +48,15 @@ public sealed class ActivityMonitor : IActivityMonitor
 
         try
         {
+            await _mediaMonitor.StartAsync(cancellationToken).ConfigureAwait(false);
             counters = new PdhCounterSet();
             using var timer = new PeriodicTimer(SampleInterval);
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
             {
                 var now = DateTimeOffset.UtcNow;
-                var failures = new List<BlockingReason>
-                {
-                    new("media-session-unavailable", "Контроль воспроизведения мультимедиа пока недоступен.")
-                };
+                var failures = new List<BlockingReason>();
+                if (!_mediaMonitor.IsAvailable)
+                    failures.Add(new("media-session-monitor-failed", "Не удалось проверить воспроизведение мультимедиа."));
                 var metrics = counters.Collect();
 
                 if (now - lastIdleRead >= IdleRefreshInterval)
@@ -93,7 +94,7 @@ public sealed class ActivityMonitor : IActivityMonitor
                 Publish(new MonitoringSnapshot(
                     now,
                     idle ?? TimeSpan.Zero,
-                    false,
+                    _mediaMonitor.IsPlaying,
                     excludedProcessRunning ?? true,
                     metrics["cpu"],
                     _cpuThreshold.IsExceeded,
@@ -117,6 +118,7 @@ public sealed class ActivityMonitor : IActivityMonitor
         finally
         {
             counters?.Dispose();
+            _mediaMonitor.Dispose();
         }
     }
 
