@@ -1,0 +1,31 @@
+using AutoHibernateManager.Models;
+
+namespace AutoHibernateManager.Monitoring;
+
+public sealed record HibernationDecision(bool IsAllowed, IReadOnlyList<BlockingReason> Reasons)
+{
+    public static HibernationDecision Evaluate(MonitoringSnapshot? snapshot, TimeSpan idleRequired,
+        double maxCpuPercent, double maxDiskActivePercent, double maxDiskBytesPerSecond)
+    {
+        var reasons = new List<BlockingReason>();
+        if (snapshot is null)
+            reasons.Add(new("monitoring-unavailable", "Нет данных мониторинга."));
+        else
+        {
+            reasons.AddRange(snapshot.MonitoringFailures);
+            if (snapshot.UserIdle < idleRequired)
+                reasons.Add(new("user-active", "Пользователь недавно работал за компьютером."));
+            if (snapshot.MediaPlaying)
+                reasons.Add(new("media-playing", "Воспроизводится мультимедиа."));
+            if (snapshot.ExcludedProcessRunning)
+                reasons.Add(new("excluded-process", "Работает исключённое приложение."));
+            if (snapshot.CpuPercent > maxCpuPercent)
+                reasons.Add(new("cpu-load", "Высокая нагрузка на процессор."));
+            if (snapshot.DiskActivePercent > maxDiskActivePercent ||
+                snapshot.DiskReadBytesPerSecond + snapshot.DiskWriteBytesPerSecond > maxDiskBytesPerSecond)
+                reasons.Add(new("disk-load", "Высокая активность диска."));
+        }
+
+        return new(reasons.Count == 0, reasons);
+    }
+}

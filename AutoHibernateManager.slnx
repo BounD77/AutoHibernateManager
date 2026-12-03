@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/AutoHibernateManager/AutoHibernateManager.csproj" />
+  <Project Path="tests/AutoHibernateManager.Tests/AutoHibernateManager.Tests.csproj" />
+</Solution>
