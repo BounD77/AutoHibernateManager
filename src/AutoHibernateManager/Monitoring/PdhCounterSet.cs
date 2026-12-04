@@ -80,16 +80,42 @@ public sealed class PdhCounterSet : IDisposable
 
     private double CollectGpuPercent()
     {
-        var status = PdhGetFormattedCounterArray(_gpuCounter, PdhFmtDouble,
-            ref _gpuBufferSize, out var itemCount, _gpuBuffer);
-        if (status == PdhMoreData)
+        uint status = PdhMoreData;
+        uint itemCount = 0;
+        for (var attempt = 0; attempt < 4 && status == PdhMoreData; attempt++)
         {
+            var bufferSize = _gpuBufferSize;
+            status = PdhGetFormattedCounterArray(_gpuCounter, PdhFmtDouble,
+                ref bufferSize, out itemCount, _gpuBuffer);
+            if (status != PdhMoreData)
+                break;
+
+            var requiredSize = bufferSize;
+            if (_gpuBuffer != IntPtr.Zero)
+            {
+                requiredSize = 0;
+                var sizeStatus = PdhGetFormattedCounterArray(_gpuCounter, PdhFmtDouble,
+                    ref requiredSize, out _, IntPtr.Zero);
+                if (sizeStatus == 0)
+                {
+                    status = 0;
+                    itemCount = 0;
+                    break;
+                }
+                if (sizeStatus != PdhMoreData)
+                    Check(sizeStatus);
+            }
+
+            if (requiredSize == 0)
+                throw new InvalidOperationException("GPU Engine counter array returned an empty buffer size.");
+
             if (_gpuBuffer != IntPtr.Zero)
                 Marshal.FreeHGlobal(_gpuBuffer);
-            _gpuBuffer = Marshal.AllocHGlobal(checked((int)_gpuBufferSize));
-            status = PdhGetFormattedCounterArray(_gpuCounter, PdhFmtDouble,
-                ref _gpuBufferSize, out itemCount, _gpuBuffer);
+            _gpuBuffer = Marshal.AllocHGlobal(checked((int)requiredSize));
+            _gpuBufferSize = requiredSize;
         }
+        if (status == PdhMoreData)
+            throw new InvalidOperationException("GPU Engine counter instances changed repeatedly while reading.");
         Check(status);
         if (itemCount == 0)
             throw new InvalidOperationException("No GPU Engine performance counter instances are available.");

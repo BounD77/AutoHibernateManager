@@ -131,7 +131,8 @@ public sealed class ActivityMonitor : IActivityMonitor
             MonitoringFailed?.Invoke(this, exception);
             Publish(new MonitoringSnapshot(DateTimeOffset.UtcNow, TimeSpan.Zero, false, true,
                 0, false, 0, 0, 0, false,
-                [new("monitoring-failed", "Системный мониторинг завершился с ошибкой.")]));
+                [new("monitoring-failed",
+                    $"Системный мониторинг завершился с ошибкой ({exception.GetType().Name}): {exception.Message}")]));
         }
         finally
         {
