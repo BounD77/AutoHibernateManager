@@ -12,6 +12,7 @@ public sealed class HibernationCoordinator : IAsyncDisposable
     private readonly object _taskLock = new();
     private int _transitionInProgress;
     private volatile bool _transitionRequested;
+    private long _resumeGeneration;
     private int _stopping;
     private long _nextTransitionAttemptUtcTicks;
     private Task? _activeTask;
@@ -22,6 +23,7 @@ public sealed class HibernationCoordinator : IAsyncDisposable
         _options = options;
         _transition = transition;
         _monitor.SnapshotChanged += OnSnapshotChanged;
+        _monitor.SystemResumed += OnSystemResumed;
     }
 
     public event EventHandler<string>? StatusChanged;
@@ -29,6 +31,7 @@ public sealed class HibernationCoordinator : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _monitor.SnapshotChanged -= OnSnapshotChanged;
+        _monitor.SystemResumed -= OnSystemResumed;
         Volatile.Write(ref _stopping, 1);
         _cancellation.Cancel();
         Task? activeTask;
@@ -56,6 +59,7 @@ public sealed class HibernationCoordinator : IAsyncDisposable
 
     private async Task RecheckAndTransitionAsync()
     {
+        var resumeGeneration = Volatile.Read(ref _resumeGeneration);
         try
         {
             var rechecker = new PreTransitionRechecker(_monitor);
@@ -69,8 +73,14 @@ public sealed class HibernationCoordinator : IAsyncDisposable
                 return;
             }
 
+            if (resumeGeneration != Volatile.Read(ref _resumeGeneration))
+                return;
+
             if (_transition.RequestHibernate())
-                _transitionRequested = true;
+            {
+                if (resumeGeneration == Volatile.Read(ref _resumeGeneration))
+                    _transitionRequested = true;
+            }
             else
             {
                 Volatile.Write(ref _nextTransitionAttemptUtcTicks, DateTimeOffset.UtcNow.AddMinutes(1).UtcDateTime.Ticks);
@@ -98,4 +108,11 @@ public sealed class HibernationCoordinator : IAsyncDisposable
 
     private void PublishBlockedReasons(HibernationDecision decision) =>
         StatusChanged?.Invoke(this, $"Гибернация заблокирована: {string.Join(" ", decision.Reasons.Select(reason => reason.Message))}");
+
+    private void OnSystemResumed(object? sender, EventArgs args)
+    {
+        Interlocked.Increment(ref _resumeGeneration);
+        _transitionRequested = false;
+        Volatile.Write(ref _nextTransitionAttemptUtcTicks, 0);
+    }
 }

@@ -34,3 +34,5 @@ The current implementation monitors user idle, excluded processes, Windows media
 The Windows transition adapter is behind an injectable interface. Automated builds and tests do not invoke it. This repository's local validation has not launched the application or attempted a sleep/hibernation transition.
 
 The app starts in the notification area. Use **Open** or **Settings** from the tray menu to show the settings window. The tray menu's first row reports the current state, and the shield-and-moon icon changes accent color with that state. `--monitor-only` keeps monitoring active while disabling all power transitions; `--show-settings` opens the settings window for diagnostics.
+
+The app allows only one instance per Windows session. After a system resume, it refreshes user-idle data and measures idle time from the resume event so time spent hibernating does not count toward the next hibernation interval.

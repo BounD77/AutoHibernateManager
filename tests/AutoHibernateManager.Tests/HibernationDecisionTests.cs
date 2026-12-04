@@ -60,6 +60,22 @@ public sealed class HibernationDecisionTests
     }
 
     [Fact]
+    public void IdleAfterResumeCannotExceedTimeSinceResume()
+    {
+        var idle = UserIdleProvider.ClampIdleTime(TimeSpan.FromHours(3), TimeSpan.FromSeconds(12));
+
+        Assert.Equal(TimeSpan.FromSeconds(12), idle);
+    }
+
+    [Fact]
+    public void IdleClampKeepsRecentInputTime()
+    {
+        var idle = UserIdleProvider.ClampIdleTime(TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(12));
+
+        Assert.Equal(TimeSpan.FromSeconds(4), idle);
+    }
+
+    [Fact]
     public void StaleMonitoringSnapshotBlocksHibernation()
     {
         var snapshot = new MonitoringSnapshot(DateTimeOffset.UtcNow - TimeSpan.FromSeconds(10),

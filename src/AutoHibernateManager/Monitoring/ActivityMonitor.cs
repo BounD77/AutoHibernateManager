@@ -16,11 +16,13 @@ public sealed class ActivityMonitor : IActivityMonitor
     private readonly SustainedThreshold _diskThreshold;
     private MonitoringSnapshot? _currentSnapshot;
     private int _started;
+    private int _idleRefreshRequested;
 
     public ActivityMonitor(MonitoringOptions options)
     {
         options.Validate();
         _options = options;
+        _idleProvider.SystemResumed += OnSystemResumed;
         _cpuThreshold = new SustainedThreshold(options.SustainedSamples);
         _diskThreshold = new SustainedThreshold(options.SustainedSamples);
         _excludedProcessNames = options.ExcludedProcessNames
@@ -31,6 +33,7 @@ public sealed class ActivityMonitor : IActivityMonitor
 
     public event EventHandler<MonitoringSnapshot>? SnapshotChanged;
     public event EventHandler<Exception>? MonitoringFailed;
+    public event EventHandler? SystemResumed;
     public MonitoringSnapshot? CurrentSnapshot => Volatile.Read(ref _currentSnapshot);
 
     public Task StartAsync(CancellationToken cancellationToken)
@@ -41,7 +44,12 @@ public sealed class ActivityMonitor : IActivityMonitor
         return RunAsync(cancellationToken);
     }
 
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    public ValueTask DisposeAsync()
+    {
+        _idleProvider.SystemResumed -= OnSystemResumed;
+        _idleProvider.Dispose();
+        return ValueTask.CompletedTask;
+    }
 
     private async Task RunAsync(CancellationToken cancellationToken)
     {
@@ -64,7 +72,7 @@ public sealed class ActivityMonitor : IActivityMonitor
                     failures.Add(new("media-session-monitor-failed", "Не удалось проверить воспроизведение мультимедиа."));
                 var metrics = counters.Collect();
 
-                if (now - lastIdleRead >= IdleRefreshInterval)
+                if (Interlocked.Exchange(ref _idleRefreshRequested, 0) != 0 || now - lastIdleRead >= IdleRefreshInterval)
                 {
                     try
                     {
@@ -131,5 +139,11 @@ public sealed class ActivityMonitor : IActivityMonitor
     {
         Volatile.Write(ref _currentSnapshot, snapshot);
         SnapshotChanged?.Invoke(this, snapshot);
+    }
+
+    private void OnSystemResumed(object? sender, EventArgs args)
+    {
+        Interlocked.Exchange(ref _idleRefreshRequested, 1);
+        SystemResumed?.Invoke(this, EventArgs.Empty);
     }
 }
