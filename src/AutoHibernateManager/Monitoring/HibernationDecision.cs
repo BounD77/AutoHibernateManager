@@ -5,7 +5,8 @@ namespace AutoHibernateManager.Monitoring;
 public sealed record HibernationDecision(bool IsAllowed, IReadOnlyList<BlockingReason> Reasons)
 {
     public static HibernationDecision Evaluate(MonitoringSnapshot? snapshot, TimeSpan idleRequired,
-        double maxCpuPercent, double maxDiskActivePercent, double maxDiskBytesPerSecond)
+        double maxCpuPercent, double maxDiskActivePercent, double maxDiskBytesPerSecond,
+        double maxGpuPercent = 10)
     {
         var reasons = new List<BlockingReason>();
         if (snapshot is null)
@@ -27,6 +28,8 @@ public sealed record HibernationDecision(bool IsAllowed, IReadOnlyList<BlockingR
                 (snapshot.DiskActivePercent > maxDiskActivePercent ||
                  snapshot.DiskReadBytesPerSecond + snapshot.DiskWriteBytesPerSecond > maxDiskBytesPerSecond))
                 reasons.Add(new("disk-load", "Высокая активность диска."));
+            if (snapshot.GpuLoadSustained && snapshot.GpuPercent > maxGpuPercent)
+                reasons.Add(new("gpu-load", "Высокая нагрузка на GPU."));
         }
 
         return new(reasons.Count == 0, reasons);

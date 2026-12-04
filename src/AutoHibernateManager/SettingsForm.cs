@@ -11,6 +11,7 @@ internal sealed class SettingsForm : Form
     private readonly NumericUpDown _cpuPercent = NumberInput(0, 100, 20, 1);
     private readonly NumericUpDown _diskActivePercent = NumberInput(0, 100, 10, 1);
     private readonly NumericUpDown _diskBytesPerSecond = NumberInput(0, 1_000_000_000, 1_000_000, 0);
+    private readonly NumericUpDown _gpuPercent = NumberInput(0, 100, 10, 1);
     private readonly NumericUpDown _sustainedSamples = NumberInput(1, 60, 3, 0);
     private readonly TextBox _excludedProcesses = new() { Multiline = true, ScrollBars = ScrollBars.Vertical, Height = 86 };
     private readonly Label _status = new() { AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
@@ -32,7 +33,7 @@ internal sealed class SettingsForm : Form
             Dock = DockStyle.Fill,
             Padding = new Padding(18),
             ColumnCount = 2,
-            RowCount = 8,
+            RowCount = 9,
             AutoScroll = true
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48));
@@ -42,10 +43,11 @@ internal sealed class SettingsForm : Form
         AddRow(layout, 2, "Активность диска, %", _diskActivePercent);
         AddRow(layout, 3, "Чтение/запись диска, байт/с", _diskBytesPerSecond);
         AddRow(layout, 4, "Устойчивых измерений", _sustainedSamples);
-        AddRow(layout, 5, "Исключённые процессы, по одному в строке", _excludedProcesses);
-        layout.Controls.Add(_status, 0, 6);
+        AddRow(layout, 5, "Порог GPU, %", _gpuPercent);
+        AddRow(layout, 6, "Исключённые процессы, по одному в строке", _excludedProcesses);
+        layout.Controls.Add(_status, 0, 7);
         layout.SetColumnSpan(_status, 2);
-        layout.Controls.Add(_saveButton, 1, 7);
+        layout.Controls.Add(_saveButton, 1, 8);
         _saveButton.Anchor = AnchorStyles.Right;
         Controls.Add(layout);
 
@@ -53,6 +55,7 @@ internal sealed class SettingsForm : Form
         _cpuPercent.Value = (decimal)options.CpuPercentThreshold;
         _diskActivePercent.Value = (decimal)options.DiskActivePercentThreshold;
         _diskBytesPerSecond.Value = (decimal)options.DiskBytesPerSecondThreshold;
+        _gpuPercent.Value = (decimal)options.GpuPercentThreshold;
         _sustainedSamples.Value = options.SustainedSamples;
         _excludedProcesses.Text = string.Join(Environment.NewLine, options.ExcludedProcessNames);
         _saveButton.Click += async (_, _) => await SaveAsync();
@@ -107,6 +110,7 @@ internal sealed class SettingsForm : Form
                 CpuPercentThreshold = (double)_cpuPercent.Value,
                 DiskActivePercentThreshold = (double)_diskActivePercent.Value,
                 DiskBytesPerSecondThreshold = (double)_diskBytesPerSecond.Value,
+                GpuPercentThreshold = (double)_gpuPercent.Value,
                 SustainedSamples = (int)_sustainedSamples.Value,
                 ExcludedProcessNames = _excludedProcesses.Lines
                     .Select(name => name.Trim())

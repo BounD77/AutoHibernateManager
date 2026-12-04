@@ -8,7 +8,7 @@ public sealed class WindowsMonitoringProviderTests
     [Fact]
     public async Task PdhProviderReadsCpuAndPhysicalDiskCountersOnLocalizedWindows()
     {
-        using var counters = new PdhCounterSet();
+        using var counters = new PdhCounterSet(includeGpu: false);
         await Task.Delay(TimeSpan.FromSeconds(1));
 
         var values = counters.Collect();

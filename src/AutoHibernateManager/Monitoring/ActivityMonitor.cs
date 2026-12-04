@@ -14,6 +14,7 @@ public sealed class ActivityMonitor : IActivityMonitor
     private readonly MonitoringOptions _options;
     private readonly SustainedThreshold _cpuThreshold;
     private readonly SustainedThreshold _diskThreshold;
+    private readonly SustainedThreshold _gpuThreshold;
     private MonitoringSnapshot? _currentSnapshot;
     private int _started;
     private int _idleRefreshRequested;
@@ -25,6 +26,7 @@ public sealed class ActivityMonitor : IActivityMonitor
         _idleProvider.SystemResumed += OnSystemResumed;
         _cpuThreshold = new SustainedThreshold(options.SustainedSamples);
         _diskThreshold = new SustainedThreshold(options.SustainedSamples);
+        _gpuThreshold = new SustainedThreshold(options.SustainedSamples);
         _excludedProcessNames = options.ExcludedProcessNames
             .Select(name => Path.GetFileNameWithoutExtension(name.Trim()))
             .Where(name => name.Length > 0)
@@ -103,6 +105,7 @@ public sealed class ActivityMonitor : IActivityMonitor
                 _cpuThreshold.AddSample(metrics["cpu"] >= _options.CpuPercentThreshold);
                 _diskThreshold.AddSample(metrics["disk-active"] >= _options.DiskActivePercentThreshold ||
                     metrics["disk-read"] + metrics["disk-write"] >= _options.DiskBytesPerSecondThreshold);
+                _gpuThreshold.AddSample(metrics["gpu"] > _options.GpuPercentThreshold);
 
                 Publish(new MonitoringSnapshot(
                     now,
@@ -115,7 +118,9 @@ public sealed class ActivityMonitor : IActivityMonitor
                     metrics["disk-read"],
                     metrics["disk-write"],
                     _diskThreshold.IsExceeded,
-                    failures));
+                    failures,
+                    metrics["gpu"],
+                    _gpuThreshold.IsExceeded));
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

@@ -75,7 +75,7 @@ internal sealed class MainForm : Form
         {
             var decision = HibernationDecision.Evaluate(snapshot,
                 TimeSpan.FromMinutes(_options.IdleMinutes), _options.CpuPercentThreshold,
-                _options.DiskActivePercentThreshold, _options.DiskBytesPerSecondThreshold);
+                _options.DiskActivePercentThreshold, _options.DiskBytesPerSecondThreshold, _options.GpuPercentThreshold);
             var result = decision.IsAllowed
                 ? "Мониторинг активен."
                 : $"Гибернация заблокирована: {string.Join(" ", decision.Reasons.Select(reason => reason.Message))}";

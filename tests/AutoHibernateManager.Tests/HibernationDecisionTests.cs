@@ -76,6 +76,29 @@ public sealed class HibernationDecisionTests
     }
 
     [Fact]
+    public void SustainedGpuLoadBlocksHibernation()
+    {
+        var snapshot = new MonitoringSnapshot(DateTimeOffset.UtcNow, TimeSpan.FromHours(1), false, false,
+            0, false, 0, 0, 0, false, [], GpuPercent: 75, GpuLoadSustained: true);
+
+        var decision = HibernationDecision.Evaluate(snapshot, TimeSpan.FromMinutes(30), 20, 10, 1_000_000, 10);
+
+        Assert.False(decision.IsAllowed);
+        Assert.Contains(decision.Reasons, reason => reason.Code == "gpu-load");
+    }
+
+    [Fact]
+    public void BriefGpuLoadDoesNotBlockHibernation()
+    {
+        var snapshot = new MonitoringSnapshot(DateTimeOffset.UtcNow, TimeSpan.FromHours(1), false, false,
+            0, false, 0, 0, 0, false, [], GpuPercent: 75, GpuLoadSustained: false);
+
+        var decision = HibernationDecision.Evaluate(snapshot, TimeSpan.FromMinutes(30), 20, 10, 1_000_000, 10);
+
+        Assert.True(decision.IsAllowed);
+    }
+
+    [Fact]
     public void StaleMonitoringSnapshotBlocksHibernation()
     {
         var snapshot = new MonitoringSnapshot(DateTimeOffset.UtcNow - TimeSpan.FromSeconds(10),

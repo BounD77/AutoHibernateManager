@@ -29,7 +29,7 @@ These commands build and test decision logic only. The application must never be
 
 ## Status
 
-The current implementation monitors user idle, excluded processes, Windows media sessions, CPU load, and disk active time plus read/write throughput. It exposes the eligibility decision in the WinForms shell and system tray, loads validated settings from the user's local app data, rechecks a fresh monitoring snapshot immediately before requesting a transition, and fails closed when a required provider is unavailable.
+The current implementation monitors user idle, excluded processes, Windows media sessions, CPU and GPU load, and disk active time plus read/write throughput. Sustained GPU activity above the configured threshold blocks hibernation. It exposes the eligibility decision in the WinForms shell and system tray, loads validated settings from the user's local app data, rechecks a fresh monitoring snapshot immediately before requesting a transition, and fails closed when a required provider is unavailable.
 
 The Windows transition adapter is behind an injectable interface. Automated builds and tests do not invoke it. This repository's local validation has not launched the application or attempted a sleep/hibernation transition.
 

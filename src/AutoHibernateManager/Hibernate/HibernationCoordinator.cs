@@ -65,7 +65,8 @@ public sealed class HibernationCoordinator : IAsyncDisposable
             var rechecker = new PreTransitionRechecker(_monitor);
             var decision = await rechecker.RecheckAsync(TimeSpan.FromMinutes(_options.IdleMinutes),
                 _options.CpuPercentThreshold, _options.DiskActivePercentThreshold,
-                _options.DiskBytesPerSecondThreshold, TimeSpan.FromSeconds(5), _cancellation.Token)
+                _options.DiskBytesPerSecondThreshold, _options.GpuPercentThreshold,
+                TimeSpan.FromSeconds(5), _cancellation.Token)
                 .ConfigureAwait(false);
             if (!decision.IsAllowed)
             {
@@ -104,7 +105,7 @@ public sealed class HibernationCoordinator : IAsyncDisposable
     private HibernationDecision Evaluate(MonitoringSnapshot snapshot) =>
         HibernationDecision.Evaluate(snapshot, TimeSpan.FromMinutes(_options.IdleMinutes),
             _options.CpuPercentThreshold, _options.DiskActivePercentThreshold,
-            _options.DiskBytesPerSecondThreshold);
+            _options.DiskBytesPerSecondThreshold, _options.GpuPercentThreshold);
 
     private void PublishBlockedReasons(HibernationDecision decision) =>
         StatusChanged?.Invoke(this, $"Гибернация заблокирована: {string.Join(" ", decision.Reasons.Select(reason => reason.Message))}");

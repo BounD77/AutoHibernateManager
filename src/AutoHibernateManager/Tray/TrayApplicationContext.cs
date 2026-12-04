@@ -68,7 +68,8 @@ public sealed class TrayApplicationContext : ApplicationContext
     {
         var decision = HibernationDecision.Evaluate(snapshot,
             TimeSpan.FromMinutes(_options.IdleMinutes), _options.CpuPercentThreshold,
-            _options.DiskActivePercentThreshold, _options.DiskBytesPerSecondThreshold);
+            _options.DiskActivePercentThreshold, _options.DiskBytesPerSecondThreshold,
+            _options.GpuPercentThreshold);
         var mode = _monitorOnly
             ? AppMode.MonitorOnly
             : snapshot.MonitoringFailures.Count > 0

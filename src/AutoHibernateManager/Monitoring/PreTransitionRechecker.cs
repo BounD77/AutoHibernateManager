@@ -9,6 +9,7 @@ public sealed class PreTransitionRechecker(IActivityMonitor monitor)
         double maxCpuPercent,
         double maxDiskActivePercent,
         double maxDiskBytesPerSecond,
+        double maxGpuPercent,
         TimeSpan timeout,
         CancellationToken cancellationToken = default)
     {
@@ -20,7 +21,7 @@ public sealed class PreTransitionRechecker(IActivityMonitor monitor)
         {
             var snapshot = await completion.Task.WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
             return HibernationDecision.Evaluate(snapshot, idleRequired, maxCpuPercent,
-                maxDiskActivePercent, maxDiskBytesPerSecond);
+                maxDiskActivePercent, maxDiskBytesPerSecond, maxGpuPercent);
         }
         catch (TimeoutException)
         {

@@ -11,4 +11,6 @@ public sealed record MonitoringSnapshot(
     double DiskReadBytesPerSecond,
     double DiskWriteBytesPerSecond,
     bool DiskLoadSustained,
-    IReadOnlyList<BlockingReason> MonitoringFailures);
+    IReadOnlyList<BlockingReason> MonitoringFailures,
+    double GpuPercent = 0,
+    bool GpuLoadSustained = false);
