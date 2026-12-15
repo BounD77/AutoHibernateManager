@@ -70,15 +70,17 @@ public sealed class TrayApplicationContext : ApplicationContext
             TimeSpan.FromMinutes(_options.IdleMinutes), _options.CpuPercentThreshold,
             _options.DiskActivePercentThreshold, _options.DiskBytesPerSecondThreshold,
             _options.GpuPercentThreshold);
+        var warmingUp = snapshot.MonitoringFailures is [{ Code: "counter-warmup" }];
         var mode = _monitorOnly
             ? AppMode.MonitorOnly
-            : snapshot.MonitoringFailures.Count > 0
+            : snapshot.MonitoringFailures.Count > 0 && !warmingUp
                 ? AppMode.Error
                 : decision.IsAllowed ? AppMode.Ready : AppMode.Blocked;
         var status = _monitorOnly
             ? "Проверочный режим — переходы питания выключены"
-            : snapshot.MonitoringFailures.Count > 0
+            : snapshot.MonitoringFailures.Count > 0 && !warmingUp
                 ? $"Ошибка мониторинга: {string.Join(" ", snapshot.MonitoringFailures.Select(reason => reason.Message))}"
+                : warmingUp ? snapshot.MonitoringFailures[0].Message
                 : decision.IsAllowed
                     ? "Ожидание: условия выполнены"
                     : $"Ожидание: {string.Join(" ", decision.Reasons.Select(reason => reason.Message))}";
