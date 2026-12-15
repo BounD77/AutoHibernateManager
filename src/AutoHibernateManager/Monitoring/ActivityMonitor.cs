@@ -64,7 +64,8 @@ public sealed class ActivityMonitor : IActivityMonitor
         try
         {
             await _mediaMonitor.StartAsync(cancellationToken).ConfigureAwait(false);
-            counters = new PdhCounterSet();
+            var retrySeconds = 2;
+            var freshSamples = 0;
             using var timer = new PeriodicTimer(SampleInterval);
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
             {
@@ -72,9 +73,45 @@ public sealed class ActivityMonitor : IActivityMonitor
                 var failures = new List<BlockingReason>();
                 if (!_mediaMonitor.IsAvailable)
                     failures.Add(new("media-session-monitor-failed", "Не удалось проверить воспроизведение мультимедиа."));
-                var metrics = counters.Collect();
+                IReadOnlyDictionary<string, double> metrics;
+                try
+                {
+                    if (counters is null)
+                    {
+                        counters = new PdhCounterSet();
+                        continue; // Rate counters need a baseline and a later sample.
+                    }
+                    metrics = counters.Collect();
+                }
+                catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException)
+                {
+                    counters?.Dispose();
+                    counters = null;
+                    freshSamples = 0;
+                    _cpuThreshold.AddSample(false);
+                    _diskThreshold.AddSample(false);
+                    _gpuThreshold.AddSample(false);
+                    idle = null;
+                    excludedProcessRunning = null;
+                    lastIdleRead = lastProcessRead = DateTimeOffset.MinValue;
+                    Publish(new MonitoringSnapshot(DateTimeOffset.UtcNow, TimeSpan.Zero, false, true,
+                        0, false, 0, 0, 0, false,
+                        [new("counter-failed", $"{error.Message} Повтор через {retrySeconds} с.")]));
+                    MonitoringFailed?.Invoke(this, error);
+                    await Task.Delay(TimeSpan.FromSeconds(retrySeconds), cancellationToken).ConfigureAwait(false);
+                    retrySeconds = Math.Min(60, retrySeconds * 2);
+                    continue;
+                }
 
-                if (Interlocked.Exchange(ref _idleRefreshRequested, 0) != 0 || now - lastIdleRead >= IdleRefreshInterval)
+                if (freshSamples < _options.SustainedSamples)
+                    freshSamples++;
+                if (freshSamples < _options.SustainedSamples)
+                    failures.Add(new("counter-warmup", "Сбор свежих измерений. Гибернация заблокирована."));
+                else
+                    retrySeconds = 2;
+
+                if (Interlocked.Exchange(ref _idleRefreshRequested, 0) != 0 || idle is null ||
+                    idle >= TimeSpan.FromMinutes(_options.IdleMinutes) || now - lastIdleRead >= IdleRefreshInterval)
                 {
                     try
                     {
@@ -83,6 +120,7 @@ public sealed class ActivityMonitor : IActivityMonitor
                     }
                     catch (Exception exception) when (exception is not OperationCanceledException)
                     {
+                        idle = null;
                         failures.Add(new("idle-monitor-failed", "Не удалось проверить простой пользователя."));
                         MonitoringFailed?.Invoke(this, exception);
                     }

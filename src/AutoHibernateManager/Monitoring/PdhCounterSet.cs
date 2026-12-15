@@ -17,14 +17,14 @@ public sealed class PdhCounterSet : IDisposable
     {
         try
         {
-            Check(PdhOpenQuery(null, IntPtr.Zero, out _query));
+            Check(PdhOpenQuery(null, IntPtr.Zero, out _query), "открытие запроса");
             Add("cpu", "\\Processor(_Total)\\% Processor Time");
             Add("disk-active", "\\PhysicalDisk(_Total)\\% Disk Time");
             Add("disk-read", "\\PhysicalDisk(_Total)\\Disk Read Bytes/sec");
             Add("disk-write", "\\PhysicalDisk(_Total)\\Disk Write Bytes/sec");
             if (includeGpu)
                 Check(PdhAddEnglishCounter(_query, "\\GPU Engine(*)\\Utilization Percentage", IntPtr.Zero, out _gpuCounter));
-            Check(PdhCollectQueryData(_query));
+            Check(PdhCollectQueryData(_query), "сбор данных");
         }
         catch
         {
@@ -35,12 +35,12 @@ public sealed class PdhCounterSet : IDisposable
 
     public IReadOnlyDictionary<string, double> Collect()
     {
-        Check(PdhCollectQueryData(_query));
+        Check(PdhCollectQueryData(_query), "сбор данных");
         var values = new Dictionary<string, double>(_counters.Count, StringComparer.Ordinal);
         foreach (var (name, counter) in _counters)
         {
-            Check(PdhGetFormattedCounterValue(counter, PdhFmtDouble, out _, out var value));
-            if (value.CStatus > 1)
+            Check(PdhGetFormattedCounterValue(counter, PdhFmtDouble, out _, out var value), name);
+            if (value.CStatus > 1 || !double.IsFinite(value.DoubleValue))
                 throw new InvalidOperationException($"PDH counter '{name}' has no valid sample (0x{value.CStatus:X8}).");
             values.Add(name, value.DoubleValue);
         }
@@ -74,7 +74,7 @@ public sealed class PdhCounterSet : IDisposable
 
     private void Add(string name, string path)
     {
-        Check(PdhAddEnglishCounter(_query, path, IntPtr.Zero, out var counter));
+        Check(PdhAddEnglishCounter(_query, path, IntPtr.Zero, out var counter), name);
         _counters.Add(name, counter);
     }
 
@@ -109,9 +109,9 @@ public sealed class PdhCounterSet : IDisposable
             if (requiredSize == 0)
                 throw new InvalidOperationException("GPU Engine counter array returned an empty buffer size.");
 
-            if (_gpuBuffer != IntPtr.Zero)
-                Marshal.FreeHGlobal(_gpuBuffer);
-            _gpuBuffer = Marshal.AllocHGlobal(checked((int)requiredSize));
+            var replacement = Marshal.AllocHGlobal(checked((int)requiredSize));
+            Marshal.FreeHGlobal(_gpuBuffer);
+            _gpuBuffer = replacement;
             _gpuBufferSize = requiredSize;
         }
         if (status == PdhMoreData)
@@ -138,10 +138,10 @@ public sealed class PdhCounterSet : IDisposable
         return maximum;
     }
 
-    private static void Check(uint status)
+    private static void Check(uint status, string source = "GPU Engine")
     {
         if (status != 0)
-            throw new Win32Exception(unchecked((int)status), $"PDH operation failed: 0x{status:X8}.");
+            throw new Win32Exception(unchecked((int)status), $"PDH {source}: 0x{status:X8}.");
     }
 
     [StructLayout(LayoutKind.Explicit)]
